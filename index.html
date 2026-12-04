@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Duelo de Almas · Pérdida del Alma</title>
+<meta name="description" content="Duelo 3D uno contra uno en el navegador: entra y te toca contra el siguiente que llegue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #87cefa; color: #1d2a3a;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { display: block; }
+  .capa { position: fixed; inset: 0; pointer-events: none; }
+  .titulo { font-family: "Lilita One", "Arial Black", sans-serif; font-weight: 400; }
+  .contorno { color: #fff; text-shadow: 0 2px 0 #1d2a3a, 0 -2px 0 #1d2a3a, 2px 0 0 #1d2a3a, -2px 0 0 #1d2a3a, 0 4px 8px #0005; }
+  #hud { display: none; }
+  #marcador { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; font-size: 30px; white-space: nowrap; }
+  #marcador .chapa { font-size: 15px; padding: 3px 10px; border-radius: 20px; color: #fff; text-shadow: none; font-family: "Segoe UI", sans-serif; font-weight: 800; }
+  #estadoRed { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; }
+  #vidaCaja { position: absolute; left: 18px; top: 16px; width: 190px; }
+  #vidaCaja .et { font-size: 14px; margin-bottom: 4px; }
+  #vidaBarra { height: 16px; border-radius: 10px; background: #1d2a3a88; border: 2px solid #1d2a3a; overflow: hidden; }
+  #vidaRelleno { height: 100%; width: 100%; background: #52d273; transition: width .15s, background .3s; }
+  #mira { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%,-50%); }
+  #mira::before, #mira::after { content: ""; position: absolute; background: #fff; outline: 1.5px solid #1d2a3a; }
+  #mira::before { left: 12px; top: 2px; width: 2px; height: 22px; }
+  #mira::after { top: 12px; left: 2px; height: 2px; width: 22px; }
+  #mira.acierto { transform: translate(-50%,-50%) rotate(45deg) scale(1.3); }
+  #mira.acierto::before, #mira.acierto::after { background: #ff4d4d; }
+  #mira.cabeza::before, #mira.cabeza::after { background: #ffd166; }
+  #banner { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); font-size: clamp(30px, 6.5vw, 64px); opacity: 0; transition: opacity .35s; white-space: nowrap; pointer-events: none; text-align: center; line-height: 1.1; }
+  #banner small { display: block; font-size: .42em; margin-top: 6px; }
+  #dano { background: radial-gradient(ellipse at center, transparent 45%, #ff1f3dbb 100%); opacity: 0; }
+  #muerto { display: none; background: #1d2a3a66; }
+  #menu { pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: linear-gradient(180deg, #87cefa55 0%, #ffffff33 100%); }
+  .caja { text-align: center; width: min(520px, 100%); padding: 30px 26px 24px; background: #ffffffee; border-radius: 22px;
+    border: 3px solid #1d2a3a; box-shadow: 0 10px 0 #1d2a3a, 0 20px 40px #0004; }
+  .caja h1 { font-size: clamp(40px, 9vw, 64px); line-height: .95; color: #ff5a5f; text-shadow: 0 4px 0 #1d2a3a; letter-spacing: 1px; }
+  .caja h1 span { color: #3d7bff; }
+  .caja .sub { margin: 14px 0 22px; font-size: 17px; line-height: 1.45; color: #34465c; }
+  .boton { cursor: pointer; border: 3px solid #1d2a3a; background: #ffd166; color: #1d2a3a; font-family: "Lilita One", "Arial Black", sans-serif;
+    font-size: 30px; padding: 10px 54px 12px; border-radius: 16px; box-shadow: 0 6px 0 #1d2a3a; transition: transform .08s, box-shadow .08s; }
+  .boton:hover { background: #ffdc85; }
+  .boton:active { transform: translateY(4px); box-shadow: 0 2px 0 #1d2a3a; }
+  .boton:focus-visible { outline: 3px solid #3d7bff; outline-offset: 4px; }
+  .controles { margin-top: 22px; font-size: 13px; color: #5a6b80; line-height: 1.8; }
+  .controles kbd { background: #eef3f8; border: 1px solid #c3cfdc; border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; color: #1d2a3a; font-family: inherit; }
+  .aviso { margin-top: 12px; font-size: 14px; color: #c2410c; min-height: 18px; font-weight: 600; }
+  .volver { display: inline-block; margin-top: 14px; color: #5a6b80; font-size: 13px; text-decoration: none; }
+  .volver:hover { color: #1d2a3a; }
+  /* táctil */
+  #tactil { display: none; }
+  #capaTactil { position: absolute; inset: 0; pointer-events: auto; }
+  #joy { position: absolute; left: 26px; bottom: 26px; width: 130px; height: 130px; border-radius: 50%; border: 3px solid #1d2a3a88; background: #ffffff44; pointer-events: auto; }
+  #joyPunta { position: absolute; left: 37px; top: 37px; width: 50px; height: 50px; border-radius: 50%; background: #fff; border: 3px solid #1d2a3a; }
+  .btnT { position: absolute; border-radius: 50%; pointer-events: auto; display: flex; align-items: center; justify-content: center; color: #1d2a3a; font-family: "Lilita One", sans-serif; font-size: 16px; border: 3px solid #1d2a3a; box-shadow: 0 4px 0 #1d2a3a; }
+  #btnFuego { right: 26px; bottom: 34px; width: 96px; height: 96px; background: #ff5a5fdd; color: #fff; }
+  #btnSalto { right: 136px; bottom: 26px; width: 64px; height: 64px; background: #ffd166dd; font-size: 13px; }
+  #btnPausa { right: 16px; top: 96px; width: 44px; height: 44px; background: #ffffffcc; border-radius: 10px; font-size: 16px; }
+</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+
+<div id="hud" class="capa">
+  <div id="vidaCaja"><div class="et titulo contorno">VIDA</div><div id="vidaBarra"><div id="vidaRelleno"></div></div></div>
+  <div id="marcador" class="titulo contorno">
+    <span class="chapa" id="chapaYo">TÚ</span><span id="ptsYo">0</span><span>–</span><span id="ptsRival">0</span><span class="chapa" id="chapaRival">RIVAL</span>
+  </div>
+  <div id="estadoRed" class="contorno">Buscando rival…</div>
+  <div id="mira"></div>
+</div>
+<div id="muerto" class="capa"></div>
+<div id="banner" class="titulo contorno"></div>
+<div id="dano" class="capa"></div>
+
+<div id="tactil" class="capa">
+  <div id="capaTactil"></div>
+  <div id="joy"><div id="joyPunta"></div></div>
+  <div id="btnSalto" class="btnT">SALTO</div>
+  <div id="btnFuego" class="btnT">FUEGO</div>
+  <div id="btnPausa" class="btnT">II</div>
+</div>
+
+<div id="menu" class="capa">
+  <div class="caja">
+    <h1 class="titulo" id="menuTitulo">DUELO<br><span>DE ALMAS</span></h1>
+    <p class="sub" id="menuSub">Uno contra uno. Entras y te enfrentas al siguiente que llegue.<br>Gana quien elimine 5 veces al otro.</p>
+    <button class="boton" id="btnJugar">JUGAR</button>
+    <div class="aviso" id="menuAviso"></div>
+    <div class="controles" id="menuControles"></div>
+    <a class="volver" href="https://perdidadelalma.github.io/perdida-del-alma/">← Volver a Pérdida del Alma</a>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const $ = id => document.getElementById(id);
+const esTactil = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+const COLOR_ANF = 0xff5a5f, COLOR_INV = 0x3d7bff;   // quien espera = rojo, quien llega = azul
+const PARA_GANAR = 5;
+
+/* ================= escena ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, esTactil ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87cefa);
+scene.fog = new THREE.Fog(0xcdeaff, 40, 120);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 400);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xe0c090, 1.9));
+const sol = new THREE.DirectionalLight(0xfff2d9, 2.3);
+sol.position.set(25, 40, 15);
+sol.castShadow = true;
+sol.shadow.mapSize.set(esTactil ? 1024 : 2048, esTactil ? 1024 : 2048);
+Object.assign(sol.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 120 });
+sol.shadow.bias = -0.0005;
+scene.add(sol);
+
+const ARENA = 28;
+function texturaSuelo() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f3e3c0'; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = '#e3cc9c'; x.lineWidth = 6; x.strokeRect(0, 0, 256, 256);
+  x.strokeStyle = '#ead7ae'; x.lineWidth = 3;
+  x.beginPath(); x.moveTo(128, 0); x.lineTo(128, 256); x.moveTo(0, 128); x.lineTo(256, 128); x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 20);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const hierba = new THREE.Mesh(new THREE.CircleGeometry(220, 48), new THREE.MeshStandardMaterial({ color: 0x8fd16a, roughness: 1 }));
+hierba.rotation.x = -Math.PI / 2; hierba.position.y = -0.02; scene.add(hierba);
+const suelo = new THREE.Mesh(new THREE.CircleGeometry(ARENA + 0.6, 64), new THREE.MeshStandardMaterial({ map: texturaSuelo(), roughness: 0.9 }));
+suelo.rotation.x = -Math.PI / 2; suelo.receiveShadow = true; scene.add(suelo);
+
+const muro = new THREE.Mesh(new THREE.CylinderGeometry(ARENA + 0.6, ARENA + 0.6, 2.2, 72, 1, true),
+  new THREE.MeshStandardMaterial({ color: 0xff8c61, roughness: 0.8, side: THREE.DoubleSide }));
+muro.position.y = 1.1; muro.receiveShadow = true; scene.add(muro);
+const borde = new THREE.Mesh(new THREE.TorusGeometry(ARENA + 0.6, 0.18, 8, 120), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+borde.rotation.x = Math.PI / 2; borde.position.y = 2.2; scene.add(borde);
+
+// colinas y nubes de fondo
+const matColina = new THREE.MeshStandardMaterial({ color: 0x6cbf55, roughness: 1, flatShading: true });
+for (let i = 0; i < 14; i++) {
+  const a = i / 14 * Math.PI * 2 + 0.2, r = 75 + (i % 3) * 18;
+  const c = new THREE.Mesh(new THREE.SphereGeometry(14 + (i % 4) * 5, 10, 6), matColina);
+  c.scale.y = 0.45; c.position.set(Math.cos(a) * r, -2, Math.sin(a) * r); scene.add(c);
+}
+const matNube = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+const nubes = new THREE.Group(); scene.add(nubes);
+for (let i = 0; i < 10; i++) {
+  const n = new THREE.Group(), a = i / 10 * Math.PI * 2, r = 110 + (i % 3) * 25;
+  for (let k = 0; k < 4; k++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(5 + k % 2 * 2, 10, 8), matNube);
+    b.position.set(k * 6 - 9, (k % 2) * 2, (k % 3) * 2); b.scale.y = 0.7; n.add(b);
+  }
+  n.position.set(Math.cos(a) * r, 38 + (i % 4) * 6, Math.sin(a) * r); n.lookAt(0, n.position.y, 0); nubes.add(n);
+}
+
+// bloques de cobertura
+const pilares = [];
+const PALETA = [0xff6b6b, 0x4ecdc4, 0xffd166, 0x6c8cff, 0xf78fb3];
+let semilla = 11;
+const azarFijo = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+function ponerBloque(x, z, w, h, d, color) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.75 }));
+  m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+  pilares.push({ x, z, hw: w / 2, hd: d / 2, caja: new THREE.Box3().setFromObject(m) });
+}
+for (let i = 0; i < 14; i++) {
+  const ang = (i / 14) * Math.PI * 2 + azarFijo() * 0.3, rad = 7 + azarFijo() * (ARENA - 12);
+  ponerBloque(Math.cos(ang) * rad, Math.sin(ang) * rad, 1.6 + azarFijo() * 2, 2.5 + azarFijo() * 4.5, 1.6 + azarFijo() * 2, PALETA[i % PALETA.length]);
+}
+for (let i = 0; i < 10; i++) {
+  const ang = (i / 10) * Math.PI * 2 + 0.31, rad = 10 + azarFijo() * 12;
+  ponerBloque(Math.cos(ang) * rad, Math.sin(ang) * rad, 1.4, 1.1, 1.4, 0xd9a066);
+}
+ponerBloque(0, 0, 3, 3.5, 3, 0xffffff);
+
+/* ================= arma propia ================= */
+const arma = new THREE.Group();
+const matLinea = new THREE.MeshBasicMaterial({ color: COLOR_ANF });
+{
+  const matCuerpo = new THREE.MeshStandardMaterial({ color: 0x2d3142, roughness: 0.5, metalness: 0.3 });
+  const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.42), matCuerpo);
+  const canon = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x1d2a3a }));
+  canon.rotation.x = Math.PI / 2; canon.position.set(0, 0.02, -0.33);
+  const linea = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.025, 0.3), matLinea); linea.position.set(0, 0.035, -0.02);
+  const mango = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.08), matCuerpo); mango.position.set(0, -0.11, 0.1); mango.rotation.x = 0.3;
+  arma.add(cuerpo, canon, linea, mango);
+}
+const boca = new THREE.Object3D(); boca.position.set(0, 0.02, -0.5); arma.add(boca);
+const fogonazo = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+fogonazo.position.copy(boca.position); fogonazo.visible = false; arma.add(fogonazo);
+const POS_ARMA = new THREE.Vector3(0.3, -0.27, -0.55);
+arma.scale.setScalar(0.75);
+function ajustarArma() { const as = innerWidth / innerHeight; POS_ARMA.x = as < 1 ? 0.1 + as * 0.18 : 0.3; POS_ARMA.y = as < 1 ? -0.33 : -0.27; }
+ajustarArma();
+arma.position.copy(POS_ARMA);
+camera.add(arma);
+
+/* ================= rival ================= */
+function crearAvatar(color) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
+  const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.45, 6, 14), mat);
+  cuerpo.position.y = 0.7;
+  const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), mat);
+  cabeza.position.y = 1.55;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.12), new THREE.MeshStandardMaterial({ color: 0x1d2a3a, roughness: 0.2, metalness: 0.5 }));
+  visor.position.set(0, 1.58, -0.24);
+  const armaR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.6), new THREE.MeshStandardMaterial({ color: 0x2d3142 }));
+  armaR.position.set(0.32, 1.15, -0.35);
+  const bocaR = new THREE.Object3D(); bocaR.position.set(0.32, 1.17, -0.68);
+  for (const o of [cuerpo, cabeza, visor, armaR]) { o.castShadow = true; g.add(o); }
+  g.add(bocaR);
+  g.visible = false;
+  scene.add(g);
+  return { g, mat, bocaR };
+}
+const rival = Object.assign(crearAvatar(COLOR_INV), { obj: null, yaw: 0, ultimo: 0, vivo: false });
+
+/* ================= trazadores y partículas ================= */
+function crearTrazador(color) {
+  const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0 }));
+  l.frustumCulled = false; scene.add(l);
+  return { l, t: 0, poner(a, b) { const p = geo.attributes.position; p.setXYZ(0, a.x, a.y, a.z); p.setXYZ(1, b.x, b.y, b.z); p.needsUpdate = true; this.t = 0.07; } };
+}
+const trazPropio = crearTrazador(0xfff1a8), trazRival = crearTrazador(0xffffff);
+
+const MAXP = 700;
+const pPos = new Float32Array(MAXP * 3).fill(-999), pCol = new Float32Array(MAXP * 3), pVel = new Float32Array(MAXP * 3), pVida = new Float32Array(MAXP);
+let pIdx = 0;
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+const particulas = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.12, vertexColors: true }));
+particulas.frustumCulled = false; scene.add(particulas);
+const colTmp = new THREE.Color();
+function chispas(pos, color, n, fuerza) {
+  colTmp.set(color);
+  for (let k = 0; k < n; k++) {
+    const i = pIdx; pIdx = (pIdx + 1) % MAXP;
+    pPos[i * 3] = pos.x; pPos[i * 3 + 1] = pos.y; pPos[i * 3 + 2] = pos.z;
+    const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), f = fuerza * (0.3 + Math.random());
+    pVel[i * 3] = s * Math.cos(a) * f; pVel[i * 3 + 1] = u * f + fuerza * 0.4; pVel[i * 3 + 2] = s * Math.sin(a) * f;
+    pVida[i] = 0.4 + Math.random() * 0.5;
+    pCol[i * 3] = colTmp.r; pCol[i * 3 + 1] = colTmp.g; pCol[i * 3 + 2] = colTmp.b;
+  }
+}
+function actualizarParticulas(dt) {
+  for (let i = 0; i < MAXP; i++) {
+    if (pVida[i] <= 0) continue;
+    pVida[i] -= dt;
+    if (pVida[i] <= 0) { pPos[i * 3 + 1] = -999; continue; }
+    pVel[i * 3 + 1] -= 9 * dt;
+    pPos[i * 3] += pVel[i * 3] * dt; pPos[i * 3 + 1] += pVel[i * 3 + 1] * dt; pPos[i * 3 + 2] += pVel[i * 3 + 2] * dt;
+    if (pPos[i * 3 + 1] < 0.02) { pPos[i * 3 + 1] = 0.02; pVel[i * 3 + 1] *= -0.3; }
+  }
+  pGeo.attributes.position.needsUpdate = true;
+}
+
+/* ================= sonido (todo al mismo volumen) ================= */
+let ac = null;
+const VOLUMEN = 0.12;
+function tono(f1, f2, dur, tipo = 'square', capas = 1) {
+  if (!ac) return;
+  const vol = VOLUMEN / capas;
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = tipo; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sonidos = {
+  disparo: () => { tono(900, 120, 0.12, 'square', 2); tono(200, 50, 0.1, 'sawtooth', 2); },
+  acierto: () => tono(500, 900, 0.08, 'triangle'),
+  baja: () => { tono(700, 1600, 0.15, 'sine', 2); tono(300, 60, 0.3, 'sawtooth', 2); },
+  dano: () => tono(160, 40, 0.45, 'sawtooth'),
+  aviso: () => { tono(330, 660, 0.25, 'triangle'); setTimeout(() => tono(440, 880, 0.3, 'triangle'), 180); },
+};
+
+/* ================= estado ================= */
+let estado = 'menu';          // menu | jugando | pausa
+let vida = 100, vivo = true, reaparecerT = 0, mias = 0, suyas = 0, finRondaT = 0;
+let cadencia = 0, disparando = false, invulnerable = 0;
+let yaw = 0, pitch = 0, velY = 0, enSuelo = true, retroceso = 0, fogonazoT = 0, aciertoT = 0, temblor = 0;
+const jugador = new THREE.Vector3(0, 1.6, -20);
+const vel = new THREE.Vector3();
+const teclas = {};
+const joy = { x: 0, y: 0 };
+const SPAWNS = [[0, -22], [0, 22], [-22, 0], [22, 0], [15, 15], [-15, -15], [15, -15], [-15, 15]];
+
+function banner(html, ms = 1800) {
+  const b = $('banner'); b.innerHTML = html; b.style.opacity = 1;
+  clearTimeout(banner.t); banner.t = setTimeout(() => b.style.opacity = 0, ms);
+}
+function hexCss(c) { return '#' + c.toString(16).padStart(6, '0'); }
+function actualizarHUD() {
+  $('ptsYo').textContent = mias; $('ptsRival').textContent = suyas;
+  const miColor = red.soyAnf ? COLOR_ANF : COLOR_INV, suColor = red.soyAnf ? COLOR_INV : COLOR_ANF;
+  $('chapaYo').style.background = hexCss(miColor); $('chapaRival').style.background = hexCss(suColor);
+  matLinea.color.set(miColor);
+  const r = $('vidaRelleno'); r.style.width = Math.max(0, vida) + '%';
+  r.style.background = vida > 50 ? '#52d273' : vida > 25 ? '#ffd166' : '#ff5a5f';
+  $('marcador').style.opacity = red.conn ? 1 : 0.35;
+}
+
+function aparecer(inicial) {
+  let elegido = SPAWNS[0];
+  if (inicial) elegido = red.soyAnf ? SPAWNS[0] : SPAWNS[1];
+  else {
+    let mejor = -1;
+    const rp = rival.g.position;
+    for (const s of SPAWNS) { const d = Math.hypot(s[0] - rp.x, s[1] - rp.z) + Math.random() * 4; if (d > mejor) { mejor = d; elegido = s; } }
+  }
+  jugador.set(elegido[0], 1.6, elegido[1]); vel.set(0, 0, 0); velY = 0;
+  yaw = Math.atan2(elegido[0], elegido[1]); pitch = 0;   // mirando al centro
+  vida = 100; vivo = true; invulnerable = 1.5;
+  $('muerto').style.display = 'none';
+  actualizarHUD();
+}
+
+/* ================= red: emparejamiento automático ================= */
+// Cada "sala" es un id fijo en el servidor público de PeerJS. El primero que la coge espera;
+// el siguiente que llega se conecta a ella. Si está ocupada (ya hay duelo), prueba la siguiente.
+const PREF = 'duelo-almas-pda-v1-sala-';
+const MAX_SALAS = 40;
+const red = { peerAnf: null, peerInv: null, conn: null, soyAnf: true, sala: 0, busqueda: 0, pendiente: null };
+function estadoRed(txt) { $('estadoRed').textContent = txt; }
+function enviar(m) { if (red.conn && red.conn.open) { try { red.conn.send(m); } catch (e) {} } }
+
+function cerrarRed() {
+  for (const k of ['conn', 'peerAnf', 'peerInv']) { try { red[k] && (red[k].close ? red[k].close() : null); } catch (e) {} }
+  try { red.peerAnf && red.peerAnf.destroy(); } catch (e) {}
+  try { red.peerInv && red.peerInv.destroy(); } catch (e) {}
+  red.conn = red.peerAnf = red.peerInv = null; red.pendiente = null;
+}
+function buscarRival() {
+  if (typeof Peer === 'undefined') { estadoRed('No se pudo cargar el modo online. Recarga la página.'); return; }
+  const id = ++red.busqueda;
+  cerrarRed(); rival.g.visible = false; rival.obj = null;
+  red.soyAnf = true; mias = suyas = 0; actualizarHUD();
+  estadoRed('Buscando rival…');
+  probarSala(1, id, 0);
+}
+function probarSala(n, id, reintento) {
+  if (id !== red.busqueda) return;
+  if (n > MAX_SALAS) { setTimeout(() => { if (id === red.busqueda) probarSala(1, id, 0); }, 3000); return; }
+  const p = new Peer(PREF + n, { debug: 0 });
+  let abierto = false, resuelto = false;
+  p.on('open', () => {
+    if (id !== red.busqueda) { p.destroy(); return; }
+    abierto = resuelto = true;
+    red.peerAnf = p; red.soyAnf = true; red.sala = n;
+    estadoRed('Esperando a que entre un rival… Puedes moverte mientras.');
+    actualizarHUD();
+    p.on('connection', aceptar);
+    p.on('disconnected', () => { try { if (!p.destroyed) p.reconnect(); } catch (e) {} });
+  });
+  p.on('error', e => {
+    if (abierto) return;   // errores sueltos después de abrir: los ignoramos
+    if (resuelto) return; resuelto = true;
+    try { p.destroy(); } catch (er) {}
+    if (id !== red.busqueda) return;
+    if (e.type === 'unavailable-id') entrarComoInvitado(n, id, reintento);
+    else { estadoRed('Sin conexión con el servidor de duelos. Reintentando…'); setTimeout(() => { if (id === red.busqueda) probarSala(n, id, reintento); }, 3000); }
+  });
+}
+function conPeerInvitado(id, cb) {
+  if (red.peerInv && red.peerInv.open && !red.peerInv.destroyed) { cb(red.peerInv); return; }
+  const p = new Peer({ debug: 0 }); red.peerInv = p;
+  p.on('open', () => { if (id === red.busqueda) cb(p); });
+  p.on('error', e => {
+    if (e.type === 'peer-unavailable') { if (red.pendiente) red.pendiente('vacia'); }
+    else if (!p.open) { estadoRed('Sin conexión con el servidor de duelos. Reintentando…'); setTimeout(() => { if (id === red.busqueda) buscarRival(); }, 3000); }
+  });
+}
+function entrarComoInvitado(n, id, reintento) {
+  conPeerInvitado(id, p => {
+    if (id !== red.busqueda) return;
+    const c = p.connect(PREF + n, { reliable: true });
+    let resuelto = false;
+    const fin = r => {
+      if (resuelto) return; resuelto = true; red.pendiente = null; clearTimeout(to);
+      if (id !== red.busqueda) { try { c.close(); } catch (e) {} return; }
+      if (r === 'ok') { red.conn = c; red.soyAnf = false; red.sala = n; empezarDuelo(); return; }
+      try { c.close(); } catch (e) {}
+      if (r === 'vacia' && reintento < 2) probarSala(n, id, reintento + 1);   // el que esperaba se fue: cogemos la sala
+      else probarSala(n + 1, id, 0);
+    };
+    red.pendiente = fin;
+    const to = setTimeout(() => fin('llena'), 8000);
+    c.on('open', () => c.send({ t: 'hola' }));
+    c.on('data', m => {
+      if (!resuelto) { if (m && m.t === 'ok') fin('ok'); else if (m && m.t === 'llena') fin('llena'); }
+      else if (red.conn === c) recibir(m);
+    });
+    c.on('close', () => { if (!resuelto) fin('llena'); else if (red.conn === c) rivalSeFue(); });
+    c.on('error', () => { if (!resuelto) fin('llena'); });
+  });
+}
+function aceptar(c) {
+  c.on('data', m => {
+    if (m && m.t === 'hola') {
+      if (red.conn && red.conn !== c && red.conn.open) { c.send({ t: 'llena' }); setTimeout(() => { try { c.close(); } catch (e) {} }, 600); }
+      else { red.conn = c; c.send({ t: 'ok' }); empezarDuelo(); }
+    } else if (c === red.conn) recibir(m);
+  });
+  c.on('close', () => { if (c === red.conn) rivalSeFue(); });
+  c.on('error', () => { if (c === red.conn) rivalSeFue(); });
+}
+function empezarDuelo() {
+  mias = suyas = 0; finRondaT = 0;
+  rival.ultimo = performance.now(); rival.obj = null;
+  rival.mat.color.set(red.soyAnf ? COLOR_INV : COLOR_ANF);
+  aparecer(true);
+  estadoRed('');
+  banner('¡RIVAL ENCONTRADO!<small>Gana el primero en llegar a ' + PARA_GANAR + '</small>', 2600);
+  sonidos.aviso();
+  actualizarHUD();
+}
+function rivalSeFue() {
+  const c = red.conn; red.conn = null;
+  try { c && c.close(); } catch (e) {}
+  rival.g.visible = false; rival.obj = null;
+  banner('TU RIVAL SE HA IDO', 2200);
+  mias = suyas = 0;
+  if (red.soyAnf && red.peerAnf && !red.peerAnf.destroyed) { estadoRed('Esperando a que entre un rival… Puedes moverte mientras.'); actualizarHUD(); }
+  else buscarRival();
+}
+
+function recibir(m) {
+  if (!m || !m.t) return;
+  rival.ultimo = performance.now();
+  if (m.t === 'p') {
+    const primera = !rival.obj;
+    rival.obj = m; rival.vivo = m.v === 1;
+    if (primera) { rival.g.position.set(m.x, m.y - 1.6, m.z); rival.yaw = m.yw; }
+  } else if (m.t === 'tiro') {
+    rival.bocaR.getWorldPosition(tmpA);
+    trazRival.poner(tmpA, new THREE.Vector3(m.p[0], m.p[1], m.p[2]));
+    sonidos.disparo();
+  } else if (m.t === 'golpe') {
+    if (!vivo || finRondaT > 0 || invulnerable > 0) return;
+    vida -= m.d; temblor = 0.25; sonidos.dano();
+    const d = $('dano'); d.style.transition = 'none'; d.style.opacity = 1;
+    requestAnimationFrame(() => { d.style.transition = 'opacity .5s'; d.style.opacity = 0; });
+    if (vida <= 0) morir(); else actualizarHUD();
+  } else if (m.t === 'muerto') {
+    mias++;
+    chispas(rival.g.position.clone().setY(rival.g.position.y + 1), rival.mat.color.getHex(), 50, 6);
+    sonidos.baja();
+    if (mias >= PARA_GANAR) finRonda(true);
+    else banner('¡ELIMINADO!', 1300);
+    actualizarHUD();
+  }
+}
+function morir() {
+  vivo = false; vida = 0; suyas++; reaparecerT = 3; disparando = false;
+  enviar({ t: 'muerto' });
+  $('muerto').style.display = 'block';
+  if (suyas >= PARA_GANAR) finRonda(false);
+  else banner('TE HAN ELIMINADO<small>Vuelves en 3 segundos</small>', 2800);
+  actualizarHUD();
+}
+function finRonda(gane) {
+  finRondaT = 5;
+  banner((gane ? '¡HAS GANADO!' : 'HAS PERDIDO') + '<small>' + mias + ' – ' + suyas + ' · Revancha en 5 segundos</small>', 4800);
+  sonidos.aviso();
+}
+
+/* ================= disparo ================= */
+const rayo = new THREE.Ray(), esfera = new THREE.Sphere(), tmpV = new THREE.Vector3(), tmpA = new THREE.Vector3();
+function disparar() {
+  cadencia = 0.16; retroceso = 1; fogonazoT = 0.05; pitch = Math.min(1.45, pitch + 0.005);
+  sonidos.disparo();
+  camera.updateMatrixWorld();
+  rayo.origin.copy(camera.position);
+  camera.getWorldDirection(rayo.direction);
+  let mejor = { d: 90, tipo: 'nada', p: rayo.origin.clone().addScaledVector(rayo.direction, 90) };
+  if (red.conn && rival.g.visible && rival.vivo) {
+    const base = rival.g.position;
+    // cabeza
+    esfera.center.set(base.x, base.y + 1.55, base.z); esfera.radius = 0.32;
+    if (rayo.intersectSphere(esfera, tmpV)) { const d = tmpV.distanceTo(rayo.origin); if (d < mejor.d) mejor = { d, tipo: 'cabeza', p: tmpV.clone() }; }
+    // cuerpo
+    for (const y of [0.4, 0.75, 1.1]) {
+      esfera.center.set(base.x, base.y + y, base.z); esfera.radius = 0.44;
+      if (rayo.intersectSphere(esfera, tmpV)) { const d = tmpV.distanceTo(rayo.origin); if (d < mejor.d) mejor = { d, tipo: 'cuerpo', p: tmpV.clone() }; }
+    }
+  }
+  for (const p of pilares) {
+    if (rayo.intersectBox(p.caja, tmpV)) { const d = tmpV.distanceTo(rayo.origin); if (d < mejor.d) mejor = { d, tipo: 'pared', p: tmpV.clone() }; }
+  }
+  if (rayo.direction.y < -0.001) {
+    const d = -rayo.origin.y / rayo.direction.y;
+    if (d < mejor.d) mejor = { d, tipo: 'pared', p: rayo.origin.clone().addScaledVector(rayo.direction, d) };
+  }
+  boca.getWorldPosition(tmpA);
+  trazPropio.poner(tmpA, mejor.p);
+  enviar({ t: 'tiro', p: [+mejor.p.x.toFixed(2), +mejor.p.y.toFixed(2), +mejor.p.z.toFixed(2)] });
+  if (mejor.tipo === 'cabeza' || mejor.tipo === 'cuerpo') {
+    const dano = mejor.tipo === 'cabeza' ? 50 : 25;
+    if (finRondaT <= 0) enviar({ t: 'golpe', d: dano });
+    aciertoT = 0.14; $('mira').classList.toggle('cabeza', mejor.tipo === 'cabeza');
+    chispas(mejor.p, rival.mat.color.getHex(), mejor.tipo === 'cabeza' ? 18 : 10, 3);
+    sonidos.acierto();
+  } else if (mejor.tipo === 'pared') chispas(mejor.p, 0xfff3d6, 8, 2.5);
+}
+
+/* ================= menú ================= */
+const textoControles = esTactil
+  ? 'Joystick izquierdo: moverte · Arrastra el dedo: apuntar<br>Botón rojo: disparar · Botón amarillo: saltar'
+  : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverte · <kbd>Ratón</kbd> apuntar · <kbd>Clic</kbd> disparar<br><kbd>Espacio</kbd> saltar · <kbd>Esc</kbd> soltar el ratón';
+$('menuControles').innerHTML = textoControles;
+function mostrarMenu(titulo, sub, boton) {
+  $('menuTitulo').innerHTML = titulo; $('menuSub').innerHTML = sub; $('btnJugar').textContent = boton;
+  $('menuAviso').textContent = '';
+  $('menu').style.display = 'flex'; $('tactil').style.display = 'none';
+}
+function ocultarMenu() {
+  $('menu').style.display = 'none'; $('hud').style.display = 'block';
+  if (esTactil) $('tactil').style.display = 'block';
+}
+let primeraVez = true;
+function arrancar() {
+  estado = 'jugando'; ocultarMenu();
+  if (primeraVez) { primeraVez = false; aparecer(true); buscarRival(); }
+  actualizarHUD();
+}
+function pausar() {
+  if (estado !== 'jugando') return;
+  estado = 'pausa'; disparando = false;
+  for (const k in teclas) teclas[k] = false;
+  mostrarMenu('EN PAUSA', red.conn ? 'Ojo: tu rival sigue jugando y te puede disparar.' : 'Sigues buscando rival.', 'VOLVER');
+}
+let sinBloqueo = false;   // si el navegador no deja bloquear el ratón: se apunta arrastrando con el clic pulsado
+$('btnJugar').addEventListener('click', () => {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+  if (esTactil) { arrancar(); return; }
+  const lienzo = renderer.domElement;
+  const sinBloqueoYa = () => { sinBloqueo = true; arrancar(); };
+  if (sinBloqueo || !lienzo.requestPointerLock) { sinBloqueoYa(); return; }
+  try {
+    const pr = lienzo.requestPointerLock();
+    if (pr && pr.catch) pr.catch(sinBloqueoYa);
+  } catch (e) { sinBloqueoYa(); }
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === renderer.domElement) { if (estado !== 'jugando') arrancar(); }
+  else if (estado === 'jugando') pausar();
+});
+document.addEventListener('pointerlockerror', () => { if (estado !== 'jugando') { sinBloqueo = true; arrancar(); } });
+
+/* ================= ratón y teclado ================= */
+document.addEventListener('mousemove', e => {
+  if (estado !== 'jugando') return;
+  if (document.pointerLockElement !== renderer.domElement && !(sinBloqueo && e.buttons)) return;
+  yaw -= e.movementX * 0.0022; pitch -= e.movementY * 0.0022;
+  pitch = Math.max(-1.45, Math.min(1.45, pitch));
+});
+document.addEventListener('mousedown', e => { if (e.button === 0 && estado === 'jugando') disparando = true; });
+document.addEventListener('mouseup', e => { if (e.button === 0) disparando = false; });
+document.addEventListener('keydown', e => {
+  teclas[e.code] = true;
+  if (e.code === 'Space' && estado === 'jugando') { saltar(); e.preventDefault(); }
+  if ((e.code === 'Escape' || e.code === 'KeyP') && sinBloqueo && estado === 'jugando') pausar();
+});
+document.addEventListener('keyup', e => { teclas[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in teclas) teclas[k] = false; disparando = false; });
+function saltar() { if (enSuelo && vivo) { velY = 6.5; enSuelo = false; } }
+
+/* ================= táctil ================= */
+let joyId = null, mirarId = null; const joyO = { x: 0, y: 0 }, mirarU = { x: 0, y: 0 };
+const joyEl = $('joy'), joyPunta = $('joyPunta');
+function moverJoy(t) {
+  let dx = t.clientX - joyO.x, dy = t.clientY - joyO.y; const l = Math.hypot(dx, dy), max = 50;
+  if (l > max) { dx *= max / l; dy *= max / l; }
+  joy.x = dx / max; joy.y = dy / max;
+  joyPunta.style.transform = `translate(${dx}px,${dy}px)`;
+}
+joyEl.addEventListener('touchstart', e => {
+  e.preventDefault(); const t = e.changedTouches[0]; joyId = t.identifier;
+  const r = joyEl.getBoundingClientRect(); joyO.x = r.left + r.width / 2; joyO.y = r.top + r.height / 2; moverJoy(t);
+}, { passive: false });
+$('capaTactil').addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (mirarId === null) { const t = e.changedTouches[0]; mirarId = t.identifier; mirarU.x = t.clientX; mirarU.y = t.clientY; }
+}, { passive: false });
+window.addEventListener('touchmove', e => {
+  if (estado !== 'jugando') return;
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyId) moverJoy(t);
+    else if (t.identifier === mirarId) {
+      yaw -= (t.clientX - mirarU.x) * 0.0065; pitch -= (t.clientY - mirarU.y) * 0.0065;
+      pitch = Math.max(-1.45, Math.min(1.45, pitch));
+      mirarU.x = t.clientX; mirarU.y = t.clientY;
+    }
+  }
+}, { passive: false });
+function finToque(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyId) { joyId = null; joy.x = joy.y = 0; joyPunta.style.transform = ''; }
+    if (t.identifier === mirarId) mirarId = null;
+  }
+}
+window.addEventListener('touchend', finToque); window.addEventListener('touchcancel', finToque);
+$('btnFuego').addEventListener('touchstart', e => { e.preventDefault(); disparando = true; }, { passive: false });
+$('btnFuego').addEventListener('touchend', e => { e.preventDefault(); disparando = false; }, { passive: false });
+$('btnSalto').addEventListener('touchstart', e => { e.preventDefault(); saltar(); }, { passive: false });
+$('btnPausa').addEventListener('touchstart', e => { e.preventDefault(); pausar(); }, { passive: false });
+
+/* ================= colisiones ================= */
+function resolverColisiones(p) {
+  const R = 0.45;
+  for (const c of pilares) {
+    const cx = Math.max(c.x - c.hw, Math.min(p.x, c.x + c.hw));
+    const cz = Math.max(c.z - c.hd, Math.min(p.z, c.z + c.hd));
+    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d < R) {
+      if (d > 1e-5) { p.x = cx + dx / d * R; p.z = cz + dz / d * R; }
+      else p.x += R;
+    }
+  }
+  const r = Math.hypot(p.x, p.z), lim = ARENA - 0.7;
+  if (r > lim) { p.x *= lim / r; p.z *= lim / r; }
+}
+
+/* ================= bucle ================= */
+const reloj = new THREE.Clock();
+let tiempo = 0, envioT = 0;
+const adelante = new THREE.Vector3(), derecha = new THREE.Vector3(), deseo = new THREE.Vector3();
+
+function actualizarJugador(dt) {
+  let f = 0, r = 0;
+  if (estado === 'jugando' && vivo) {
+    f = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0) - joy.y;
+    r = (teclas.KeyD || teclas.ArrowRight ? 1 : 0) - (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) + joy.x;
+    const l = Math.hypot(f, r); if (l > 1) { f /= l; r /= l; }
+  }
+  adelante.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  derecha.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  deseo.copy(adelante).multiplyScalar(f * 7).addScaledVector(derecha, r * 7);
+  vel.lerp(deseo, 1 - Math.exp(-12 * dt));
+  jugador.addScaledVector(vel, dt);
+  velY -= 18 * dt; jugador.y += velY * dt;
+  const suelo = vivo ? 1.6 : 0.5;
+  if (jugador.y <= suelo) { jugador.y = suelo; velY = 0; enSuelo = true; }
+  resolverColisiones(jugador);
+
+  cadencia -= dt;
+  if (disparando && cadencia <= 0 && vivo && estado === 'jugando') disparar();
+
+  invulnerable -= dt;
+  if (!vivo) {
+    reaparecerT -= dt;
+    if (reaparecerT <= 0 && finRondaT <= 0) aparecer(false);
+  }
+  if (finRondaT > 0) {
+    finRondaT -= dt;
+    if (finRondaT <= 0) { mias = suyas = 0; aparecer(false); banner('¡REVANCHA!', 1500); sonidos.aviso(); }
+  }
+}
+
+function actualizarRival(dt) {
+  if (!red.conn || !rival.obj) { rival.g.visible = false; return; }
+  if (performance.now() - rival.ultimo > 7000) { rivalSeFue(); return; }   // se colgó o cerró sin avisar
+  const o = rival.obj, g = rival.g;
+  g.visible = rival.vivo;
+  const k = 1 - Math.exp(-15 * dt);
+  g.position.x += (o.x - g.position.x) * k;
+  g.position.y += (o.y - 1.6 - g.position.y) * k;
+  g.position.z += (o.z - g.position.z) * k;
+  let dy = o.yw - rival.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  rival.yaw += dy * k;
+  g.rotation.y = rival.yaw;
+}
+
+function animar(dtForzado) {
+  if (dtForzado === undefined || typeof dtForzado === 'number' && dtForzado > 1) requestAnimationFrame(animar);
+  const dt = typeof dtForzado === 'number' && dtForzado <= 1 ? dtForzado : Math.min(0.05, reloj.getDelta());
+  tiempo += dt;
+
+  if (estado === 'menu') {
+    yaw += dt * 0.08; pitch = -0.05;
+    jugador.set(Math.sin(tiempo * 0.1) * 6, 3, Math.cos(tiempo * 0.1) * 6);
+  } else actualizarJugador(dt);
+  actualizarRival(dt);
+
+  // enviar mi posición 20 veces por segundo
+  envioT -= dt;
+  if (envioT <= 0 && red.conn && estado !== 'menu') {
+    envioT = 0.05;
+    enviar({ t: 'p', x: +jugador.x.toFixed(2), y: +jugador.y.toFixed(2), z: +jugador.z.toFixed(2), yw: +yaw.toFixed(3), v: vivo ? 1 : 0 });
+  }
+
+  camera.position.copy(jugador);
+  if (temblor > 0) {
+    temblor -= dt;
+    camera.position.x += (Math.random() - 0.5) * temblor * 0.4;
+    camera.position.y += (Math.random() - 0.5) * temblor * 0.4;
+  }
+  camera.rotation.set(pitch, yaw, 0);
+
+  retroceso = Math.max(0, retroceso - dt * 10);
+  const paso = Math.hypot(vel.x, vel.z) / 7;
+  arma.position.set(POS_ARMA.x + Math.sin(tiempo * 9) * 0.012 * paso, POS_ARMA.y + Math.abs(Math.cos(tiempo * 9)) * 0.012 * paso, POS_ARMA.z + retroceso * 0.07);
+  arma.rotation.x = retroceso * 0.12;
+  arma.visible = estado !== 'menu' && vivo;
+  fogonazoT -= dt; fogonazo.visible = fogonazoT > 0;
+  for (const tr of [trazPropio, trazRival]) { tr.t -= dt; tr.l.material.opacity = Math.max(0, tr.t / 0.07); }
+  aciertoT -= dt; $('mira').classList.toggle('acierto', aciertoT > 0);
+  nubes.rotation.y += dt * 0.004;
+
+  actualizarParticulas(dt);
+  renderer.render(scene, camera);
+}
+animar();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  ajustarArma();
+});
+addEventListener('pagehide', cerrarRed);
+
+// ayudas para pruebas desde la consola
+window.__juego = {
+  arrancar, disparar,
+  get info() { return { estado, conectado: !!(red.conn && red.conn.open), soyAnf: red.soyAnf, sala: red.sala, vida, vivo, mias, suyas, rivalVisible: rival.g.visible, texto: $('estadoRed').textContent }; },
+  paso: (n = 1) => { for (let i = 0; i < n; i++) animar(1 / 60); },
+  apuntarRival: (alto = 1.0) => { const d = rival.g.position.clone().setY(rival.g.position.y + alto).sub(camera.position);
+    yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); camera.rotation.set(pitch, yaw, 0); },
+  ponerEn: (x, z) => { jugador.set(x, 1.6, z); },
+};
+</script>
+</body>
+</html>
